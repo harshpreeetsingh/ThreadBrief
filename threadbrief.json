@@ -1,0 +1,161 @@
+{
+  "name": "ThreadBrief daily",
+  "active": false,
+  "nodes": [
+    {
+      "id": "run-now",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "every-morning",
+      "name": "Every morning",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "unread-notifications",
+      "name": "Unread notifications",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "url": "https://api.github.com/notifications?per_page=100",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "build-brief",
+      "name": "Build brief",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        490,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Shared by the interactive demo, tests and n8n Code node.\nfunction triage(rows, now = Date.now()) {\n  if (!Array.isArray(rows)) throw new Error('Expected an array of GitHub notifications')\n  const latest = new Map()\n  let skipped = 0\n  for (const row of rows) {\n    const time = Date.parse(row?.updated_at)\n    const repo = row?.repository?.full_name\n    if (!row?.id || !Number.isFinite(time) || typeof repo !== 'string' ||\n        !/^[a-z0-9-]+\\/[\\w.-]+$/i.test(repo) || /\\/(\\.|\\.\\.)$/.test(repo) ||\n        typeof row.subject?.title !== 'string') {\n      skipped++\n      continue\n    }\n    const key = String(row.id)\n    if (!latest.has(key) || latest.get(key).time < time) latest.set(key, {row, time})\n  }\n  const items = []\n  for (const {row, time} of latest.values()) {\n    if (row.unread === false) continue\n    const repo = row.repository.full_name\n    const {type, url} = row.subject\n    const title = row.subject.title.replace(/[\\x00-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069]/g,' ').trim().slice(0,180)\n    const path = typeof url === 'string' && url.startsWith('https://api.github.com/repos/'+repo+'/')\n      ? url.slice(('https://api.github.com/repos/'+repo+'/').length) : ''\n    const match = /^(issues|pulls|discussions|actions\\/runs)\\/(\\d+)$/.exec(path)\n    const base = 'https://github.com/'+repo\n    const link = match ? base+'/'+match[1].replace('pulls','pull')+'/'+match[2] :\n      type === 'CheckSuite' || row.reason === 'ci_activity' ? base+'/actions' : 'https://github.com/notifications'\n    let rank = 4, reason = 'Other activity'\n    if (row.reason === 'review_requested') [rank,reason] = [0,'Review requested']\n    else if (['mention','team_mention','assign'].includes(row.reason))\n      [rank,reason] = [1, {mention:'Direct mention',team_mention:'Team mention',assign:'Assigned to you'}[row.reason]]\n    else if (row.reason === 'ci_activity' && /\\b(failed|failure|failing)\\b/i.test(title))\n      [rank,reason] = [2,'Check failure reported']\n    else if (['comment','author'].includes(row.reason))\n      [rank,reason] = [3,'Conversation updated']\n    items.push({id:String(row.id),repo,title,link,reason,rank,time,hours:Math.max(0,Math.floor((now-time)/3600000))})\n  }\n  items.sort((a,b)=>a.rank-b.rank || a.time-b.time || a.id.localeCompare(b.id))\n  const direct = items.filter(x=>x.rank<2).length\n  const failures = items.filter(x=>x.rank===2).length\n  const summary = items.length+' unread · '+direct+' requests or mentions · '+failures+' CI alert'+(failures===1?'':'s')\n  const note = [rows.length>=100?'First 100 threads only.':'', skipped?skipped+' malformed rows skipped.':'',\n    failures?'CI alerts reflect notifications. Check the latest run before acting.':''].filter(Boolean).join(' ')\n  const text = [summary, note, ...items.map(i=>i.reason+' · '+i.repo+' · '+i.hours+'h\\n'+i.title+'\\n'+i.link)].join('\\n\\n')\n  return {summary, direct, failures, skipped, note, items, text}\n}\n\nreturn [{json:triage($input.first().json.body)}]"
+      }
+    },
+    {
+      "id": "optional-private-email",
+      "name": "Optional private email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        750,
+        0
+      ],
+      "parameters": {
+        "fromEmail": "",
+        "toEmail": "",
+        "subject": "ThreadBrief daily inbox",
+        "emailFormat": "text",
+        "text": "={{ $json.text }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "disabled": true
+    }
+  ],
+  "connections": {
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Unread notifications",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unread notifications": {
+      "main": [
+        [
+          {
+            "node": "Build brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every morning": {
+      "main": [
+        [
+          {
+            "node": "Unread notifications",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build brief": {
+      "main": [
+        [
+          {
+            "node": "Optional private email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  }
+}

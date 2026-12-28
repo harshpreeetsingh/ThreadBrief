@@ -1,0 +1,59 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ThreadBrief · Sample inbox</title>
+<style>
+*{box-sizing:border-box}body{background:#101417;color:#f4f5f1;max-width:930px;margin:auto;padding:32px 5%;font:15px/1.5 system-ui}header,article,nav,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{font-size:19px;font-weight:650}header a,time{margin-left:auto}i{color:#93ebbe;font-style:normal}a{color:#93ebbe;text-decoration:none;font-size:14px}h1{font-size:clamp(32px,5vw,52px);letter-spacing:-.05em;margin:54px 0 0}p,time,small{color:#afbabc}p{margin:4px 0 22px}nav{gap:6px;margin:24px 0 12px}button{background:#20282d;color:inherit;font:inherit;border:1px solid #344148;border-radius:8px;padding:7px 13px;cursor:pointer}button[aria-pressed=true]{color:#101417;background:#93ebbe}article{border-top:1px solid #344148;padding:18px 0}article div{flex:1;min-width:180px}strong{display:block;font-size:16px}small{font:12px monospace}footer{margin:26px 0}details{margin:24px 0}summary{cursor:pointer}textarea{width:100%;margin:12px 0;background:#1b2225;color:white;padding:14px}span{color:#ffbc89}button:hover,a:hover{filter:brightness(1.35)}
+</style>
+<header><i>◫</i> ThreadBrief <a href="https://github.com/harshpreeetsingh/ThreadBrief">Get the workflow ↗</a></header>
+<h1>What needs a reply?</h1><p id="summary"></p>
+<nav aria-label="Filter inbox"></nav><section></section>
+<p id="note"></p><footer><button id="save">Save brief ↓</button><button id="reset">Reset sample</button><small>Local demo · No sign-in</small></footer>
+<details><summary>Try a GitHub notifications JSON array</summary>
+<p>Use redacted data only. Never paste a token. Processing happens in this tab.</p>
+<textarea aria-label="Notification array" rows="5" spellcheck="false"></textarea><button id="load">Build brief</button><p role="alert"></p></details>
+<script src="triage.js"></script><script src="sample.js"></script>
+<script>
+const el=s=>document.querySelector(s)
+let report
+function render(rows){
+ report=triage(rows)
+ el('#summary').textContent=report.summary
+ el('#note').textContent=report.note
+ el('nav').replaceChildren()
+ const filters={'All':()=>true,'Requests':i=>i.rank<2,'Failed CI':i=>i.rank===2,'Conversations':i=>i.rank===3,'Other':i=>i.rank===4}
+ for(const [title,test] of Object.entries(filters)){
+  const b=document.createElement('button')
+  b.textContent=title
+  el('nav').append(b)
+  b.onclick=()=>{
+   for(const x of el('nav').children)x.setAttribute('aria-pressed',String(x===b))
+   const list=el('section')
+   list.replaceChildren()
+   for(const item of report.items.filter(test)){
+    const row=document.createElement('article')
+    row.innerHTML='<div><small></small><strong></strong></div><time></time>'
+    row.querySelector('small').textContent=item.repo+' / '+item.reason
+    row.querySelector('strong').textContent=item.title
+    row.querySelector('time').textContent=item.hours+'h ago'
+    if(item.rank<2)row.querySelector('small').style.color='#93ebbe'
+    if(item.rank===2)row.querySelector('small').style.color='#ffbc89'
+    list.append(row)
+   }
+   if(!list.children.length)list.textContent='Nothing in this view.'
+  }
+ }
+ el('nav button').click()
+}
+el('#load').onclick=()=>{
+ try{render(JSON.parse(el('textarea').value));el('[role=alert]').textContent='';el('details').open=false}
+ catch{el('[role=alert]').textContent='Enter a valid JSON array.'}
+}
+el('#reset').onclick=()=>{el('textarea').value='';render(sample)}
+el('#save').onclick=()=>{
+ const a=document.createElement('a')
+ a.download='brief.txt'
+ a.href=URL.createObjectURL(new Blob([report.text],{type:'text/plain'}))
+ a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+render(sample)
+</script></html>
