@@ -43,3 +43,7 @@ Use Node.js 22 or later. No npm dependencies are required for the demo, generato
 Tested with n8n 2.50.20 using the sample workflow and a local mock HTTP inbox. Live GitHub credentials and SMTP delivery are user-configured.
 
 MIT · Independent project
+
+## Community
+
+[Join the Discord](https://discord.gg/yzRuSd8bgT) for setup help, troubleshooting and ideas. Mention **ThreadBrief** in **#app-support**. Use GitHub Issues for reproducible bugs and report security concerns privately.
